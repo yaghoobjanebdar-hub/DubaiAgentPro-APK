@@ -1,9 +1,10 @@
-
 name: Build Dubai Agent Pro APK
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
+
   workflow_dispatch:
 
 permissions:
@@ -11,48 +12,71 @@ permissions:
 
 jobs:
   build-android:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Download repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      # 2. Install Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Set up Java
+      # 3. Install Java
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: 21
 
-      - - name: Set up Android SDK
-  uses: android-actions/setup-android@v3
-  with:
-    packages: |
-      platform-tools
-      platforms;android-35
-      build-tools;35.0.0
+      # 4. Install Android SDK
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
-      - name: Install JavaScript dependencies
+      # 5. Install npm dependencies
+      - name: Install dependencies
         run: npm install
 
-      - name: Generate Android project
-        run: npx cap add android
+      # 6. Check web files
+      - name: Check web application
+        run: |
+          if [ ! -f www/index.html ]; then
+            echo "ERROR: www/index.html not found!"
+            exit 1
+          fi
 
-      - name: Sync web app to Android
+      # 7. Generate Android project
+      - name: Generate Android project
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      # 8. Sync web app with Android
+      - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Build debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug --stacktrace
+      # 9. Build APK
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
+      # 10. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Dubai-Agent-Pro-debug-APK
+          name: Dubai-Agent-Pro-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
