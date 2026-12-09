@@ -1,0 +1,10 @@
+{
+  "appId": "com.dubaiagentpro.app",
+  "appName": "Dubai Agent Pro",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#0a5f66"
+    }
+  }
+}
