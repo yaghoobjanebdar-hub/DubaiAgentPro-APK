@@ -1,10 +1,10 @@
+
 name: Build Dubai Agent Pro APK
 
 on:
   push:
     branches:
       - main
-
   workflow_dispatch:
 
 permissions:
@@ -16,63 +16,54 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Download repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Install Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      # 3. Install Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      # 4. Install Android SDK
+      # FIX: Use Android SDK setup v4
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: |
             platform-tools
             platforms;android-35
             build-tools;35.0.0
 
-      # 5. Install npm dependencies
       - name: Install dependencies
         run: npm install
 
-      # 6. Check web files
-      - name: Check web application
+      - name: Verify project files
         run: |
-          if [ ! -f www/index.html ]; then
-            echo "ERROR: www/index.html not found!"
-            exit 1
-          fi
+          test -f package.json
+          test -f capacitor.config.json
+          test -f www/index.html
+          echo "All required files found."
 
-      # 7. Generate Android project
       - name: Generate Android project
         run: |
           if [ ! -d android ]; then
             npx cap add android
           fi
 
-      # 8. Sync web app with Android
       - name: Sync Capacitor
         run: npx cap sync android
 
-      # 9. Build APK
-      - name: Build Debug APK
+      - name: Build APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --no-daemon assembleDebug
 
-      # 10. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
