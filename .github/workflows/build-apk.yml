@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:
@@ -16,54 +17,67 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Download project
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Install Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
+      # 3. Install Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      # FIX: Use Android SDK setup v4
+      # 4. Setup Android SDK without extra packages
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v4.0.4
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          packages: ''
 
-      - name: Install dependencies
-        run: npm install
+      # 5. Verify SDK
+      - name: Verify Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          sdkmanager --version
+          java -version
 
-      - name: Verify project files
+      # 6. Check project files
+      - name: Check project files
         run: |
           test -f package.json
           test -f capacitor.config.json
           test -f www/index.html
-          echo "All required files found."
 
+      # 7. Install dependencies
+      - name: Install dependencies
+        run: npm install
+
+      # 8. Generate Android project
       - name: Generate Android project
         run: |
           if [ ! -d android ]; then
             npx cap add android
           fi
 
+      # 9. Sync Capacitor
       - name: Sync Capacitor
         run: npx cap sync android
 
+      # 10. Build APK
       - name: Build APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
 
+      # 11. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
