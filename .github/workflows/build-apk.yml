@@ -1,87 +1,128 @@
 
-name: Build Dubai Agent Pro APK
+name: Build Dubai Agent Pro Signed APK
 
 on:
-  push:
-    branches:
-      - main
-
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build-android:
-    name: Build Android APK
+  build:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Download project
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Install Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      # 3. Install Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 17
 
-      # 4. Setup Android SDK without extra packages
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4.0.4
+        uses: android-actions/setup-android@v4
         with:
-          packages: ''
+          packages: platform-tools
 
-      # 5. Verify SDK
-      - name: Verify Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          sdkmanager --version
-          java -version
-
-      # 6. Check project files
-      - name: Check project files
-        run: |
-          test -f package.json
-          test -f capacitor.config.json
-          test -f www/index.html
-
-      # 7. Install dependencies
       - name: Install dependencies
         run: npm install
 
-      # 8. Generate Android project
-      - name: Generate Android project
+      - name: Add Android platform if missing
         run: |
           if [ ! -d android ]; then
             npx cap add android
           fi
 
-      # 9. Sync Capacitor
+      - name: Restore Dubai Agent Pro Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -e
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_PASSWORD"
+
+          mkdir -p android/app
+
+          echo "$KEYSTORE_BASE64" | base64 --decode \
+            > android/app/dubai-agent-pro.jks
+
+          keytool -list \
+            -keystore android/app/dubai-agent-pro.jks \
+            -storetype JKS \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -alias dubai-agent-pro
+
+          cat > android/keystore.properties <<EOF
+          storeFile=app/dubai-agent-pro.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=dubai-agent-pro
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Configure Android signing
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("android/app/build.gradle")
+          if not path.exists():
+              raise Exception("android/app/build.gradle not found")
+
+          content = path.read_text()
+
+          if "signingConfigs {" not in content:
+              signing = """
+              signingConfigs {
+                  release {
+                      def props = new Properties()
+                      props.load(new FileInputStream(rootProject.file("keystore.properties")))
+                      storeFile file(props['storeFile'])
+                      storePassword props['storePassword']
+                      keyAlias props['keyAlias']
+                      keyPassword props['keyPassword']
+                  }
+              }
+              """
+              content = content.replace("android {", "android {\n" + signing, 1)
+
+          if "signingConfig signingConfigs.release" not in content:
+              content = content.replace(
+                  "release {",
+                  "release {\n            signingConfig signingConfigs.release",
+                  1
+              )
+
+          path.write_text(content)
+          PY
+
       - name: Sync Capacitor
         run: npx cap sync android
 
-      # 10. Build APK
-      - name: Build APK
+      - name: Build Signed Release APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew assembleRelease
 
-      # 11. Upload APK
-      - name: Upload APK
+      - name: Verify APK Signature
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          apksigner verify --verbose "$APK"
+
+      - name: Upload Dubai Agent Pro APK
         uses: actions/upload-artifact@v4
         with:
-          name: Dubai-Agent-Pro-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          name: DubaiAgentPro-Signed-Release
+          path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
